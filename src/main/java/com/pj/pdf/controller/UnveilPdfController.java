@@ -128,8 +128,7 @@ public class UnveilPdfController {
     public String loginCheck(HttpServletRequest request, UnveilPdfVO vo) {
         String userName = "";
         vo.setUserId(request.getParameter("userId"));
-        vo.setUserPwd(request.getParameter("userPwd"));
-        UnveilPdfVO userChk = unveilPdfService.userChk(vo);
+        UnveilPdfVO userChk = unveilPdfService.login(vo.getUserId(), request.getParameter("userPwd"));
 
         if(userChk != null){
             HttpSession session = request.getSession();
@@ -176,9 +175,14 @@ public class UnveilPdfController {
     @RequestMapping("/updateUsersInfo")
     @ResponseBody
     public void updateUsersInfo(HttpServletRequest request, UnveilPdfVO vo){
-        HttpSession session = request.getSession();
+        HttpSession session = request.getSession(false);
+        // 수정 대상은 요청 파라미터가 아니라 로그인한 본인(세션)으로 정한다
+        String userId = session == null ? null : (String) session.getAttribute("userId");
+        if (userId == null) {
+            return;
+        }
         try {
-            vo.setUserId(request.getParameter("userId"));
+            vo.setUserId(userId);
             vo.setUserPwd(request.getParameter("userPwd"));
             vo.setUserName(request.getParameter("userName"));
             unveilPdfService.updateUser(vo);
@@ -192,8 +196,13 @@ public class UnveilPdfController {
     // 프로젝트 저장
     @RequestMapping("/savePjForm")
     @ResponseBody
-    public void savePjForm(UnveilPdfVO vo){
+    public void savePjForm(HttpSession session, UnveilPdfVO vo){
+        Integer userSeq = (Integer) session.getAttribute("userSeq");
+        if (userSeq == null) {
+            return;
+        }
         try {
+            vo.setUserSeq(userSeq); // 기존에는 소유자가 1번 사용자로 고정되어 있었다
             unveilPdfService.savePjForm(vo);
         } catch (Exception e) {
             // TODO Auto-generated catch block

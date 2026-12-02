@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pj.pdf.dao.UnveilPdfDAO;
 import com.pj.pdf.vo.UnveilPdfVO;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,12 +16,14 @@ import java.util.*;
 @Service
 public class UnveilPdfService {
     private final ObjectMapper objectMapper = new ObjectMapper(); // ObjectMapper 인스턴스 생성
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     @Autowired(required = false)
     private UnveilPdfDAO unveilPdfDAO;
 
 
     public void saveJoinForm(UnveilPdfVO vo) throws Exception{
+        vo.setUserPwd(passwordEncoder.encode(vo.getUserPwd()));
         unveilPdfDAO.saveJoinForm(vo);
     }
 
@@ -27,8 +31,30 @@ public class UnveilPdfService {
         return unveilPdfDAO.idCheck(userId);
     }
 
-    public UnveilPdfVO userChk(UnveilPdfVO vo){
-        return unveilPdfDAO.userChk(vo);
+    /**
+     * 로그인. 아이디로 조회한 뒤 BCrypt 로 비밀번호를 확인한다. 실패하면 null.
+     * 리팩토링 이전에 가입한 평문 비밀번호 계정은 로그인에 성공하는 순간 해시로 바꿔 저장한다.
+     */
+    public UnveilPdfVO login(String userId, String rawPassword) {
+        if (userId == null || rawPassword == null || rawPassword.isEmpty()) {
+            return null;
+        }
+        UnveilPdfVO user = unveilPdfDAO.findLoginUser(userId);
+        if (user == null || user.getUserPwd() == null) {
+            return null;
+        }
+        String stored = user.getUserPwd();
+        boolean matched;
+        if (stored.startsWith("$2a$") || stored.startsWith("$2b$") || stored.startsWith("$2y$")) {
+            matched = passwordEncoder.matches(rawPassword, stored);
+        } else {
+            matched = stored.equals(rawPassword);
+            if (matched) {
+                unveilPdfDAO.updatePassword(userId, passwordEncoder.encode(rawPassword));
+            }
+        }
+        user.setUserPwd(null);
+        return matched ? user : null;
     }
 
     public UnveilPdfVO findUserById(String userId){
@@ -36,6 +62,9 @@ public class UnveilPdfService {
     }
 
     public void updateUser(UnveilPdfVO vo) throws Exception{
+        if (vo.getUserPwd() != null && !vo.getUserPwd().isEmpty()) {
+            vo.setUserPwd(passwordEncoder.encode(vo.getUserPwd()));
+        }
         unveilPdfDAO.updateUser(vo);
     }
     public List<UnveilPdfVO> getUserList(){

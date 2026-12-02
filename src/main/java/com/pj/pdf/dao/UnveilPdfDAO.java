@@ -12,7 +12,9 @@ public interface UnveilPdfDAO {
 
     void saveJoinForm(UnveilPdfVO vo) throws Exception;
 
-    UnveilPdfVO userChk(UnveilPdfVO vo);
+    UnveilPdfVO findLoginUser(String userId);
+
+    int updatePassword(@Param("userId") String userId, @Param("userPwd") String userPwd);
 
     UnveilPdfVO findUserById(String userId);
 

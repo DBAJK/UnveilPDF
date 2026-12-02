@@ -66,7 +66,6 @@
             if (!checkExistData(joinForm.userName, "이름")) return false;
             if (confirm("회원가입 하시겠습니까?")) {
                 var params = $("#joinForm").serialize();
-                console.log(params);
                 $.ajax({
                     url: '/saveJoinForm',
                     data: params,
