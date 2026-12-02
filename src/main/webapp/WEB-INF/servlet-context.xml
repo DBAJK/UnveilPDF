@@ -19,6 +19,9 @@
     </beans:bean>
 
     <!-- 프로젝트 패키지이름 확인 -->
-    <context:component-scan base-package="com.pj.pdf" />
+    <!-- 서블릿 컨텍스트 : 컨트롤러만. 전체를 양쪽에서 스캔하면 서비스(OCR 작업 큐 포함)가 두 번 생성된다 -->
+    <context:component-scan base-package="com.pj.pdf" use-default-filters="false">
+        <context:include-filter type="annotation" expression="org.springframework.stereotype.Controller"/>
+    </context:component-scan>
 
 </beans:beans>
