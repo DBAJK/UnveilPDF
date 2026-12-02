@@ -2,6 +2,7 @@ package com.pj.pdf.dao;
 
 import com.pj.pdf.vo.UnveilPdfVO;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
@@ -25,8 +26,11 @@ public interface UnveilPdfDAO {
     List<UnveilPdfVO> getProjectById(int projectId);
 
     void insertPdfFile(UnveilPdfVO vo) throws Exception;
-    void insertOcrResult(UnveilPdfVO vo) throws Exception;
-    int getPdfId() throws Exception;
+    void insertOcrResult(UnveilPdfVO vo);
+
+    int updatePdfStatus(@Param("pdfId") int pdfId, @Param("status") String status, @Param("fileType") String fileType);
+
+    UnveilPdfVO findPdfFile(@Param("pdfId") int pdfId, @Param("userSeq") int userSeq);
 
     List<UnveilPdfVO> getPdfResultData(int pdfId) ;
 }

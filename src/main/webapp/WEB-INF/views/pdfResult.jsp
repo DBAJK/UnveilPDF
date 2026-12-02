@@ -63,23 +63,16 @@
 <div class="ocr-result-container">
   <h1 class="main-title">PDF 텍스트 파싱 결과 조회</h1>
   <div class="ocr-page">
-    <c:forEach var="pdfData" items="${pdfData}" varStatus="status">
-      <c:choose>
-        <c:when test="${status.index == 0}">
-          <c:set var="imgPath" value="/resources/image/main.png" />
-        </c:when>
-        <c:otherwise>
-          <c:set var="imgPath" value="/resources/image/${status.index + 1}p.png" />
-        </c:otherwise>
-      </c:choose>
-
+    <c:forEach var="pdfData" items="${pdfData}">
       <div class="ocr-image">
         <div class="ocr-title">페이지 ${pdfData.pageNo}</div>
-        <img src="${imgPath}" alt="페이지 이미지 ${pdfData.pageNo}" style="width: 100%; max-height: 800px; height: auto;" />
+        <img src="/ocr/page-image?pdfId=${pdfData.pdfId}&page=${pdfData.pageNo}" alt="페이지 이미지 ${pdfData.pageNo}" loading="lazy"
+             style="width: 100%; max-height: 800px; height: auto;" />
       </div>
       <div class="ocr-text">
-        <div class="ocr-title">OCR 결과</div>
-          ${pdfData.ocrText}
+        <div class="ocr-title">추출 결과</div>
+        <%-- PDF 에서 뽑은 텍스트는 사용자 입력이므로 HTML 로 해석하지 않고 그대로 출력 --%>
+        <c:out value="${pdfData.ocrText}" />
       </div>
     </c:forEach>
 

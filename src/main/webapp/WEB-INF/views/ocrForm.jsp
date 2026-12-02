@@ -80,8 +80,6 @@
             const formData = new FormData();
             formData.append("file", file);  // 여기서 인자로 받은 file 사용
             formData.append("projectId", projectId);
-            formData.append("fileType", "pdf");
-            formData.append("status", "완료");
 
             $.ajax({
                 url: "/ocr/upload",
@@ -90,24 +88,56 @@
                 contentType: false,
                 processData: false,
                 success: function (res) {
-                    if (res.status === 'success') {
-                        // ocr 처리 완료
-                        alert("OCR 처리 성공!");
-                        console.log(res);
-                        window.location.href = "/?formType=pdfResult&pdfId=" + encodeURIComponent(res.pdfId);
-                    } else {
-                        alert("OCR 처리 실패: " + res.message);
-                    }
+                    // 서버는 작업을 등록하고 바로 응답한다. 완료될 때까지 상태를 조회한다
+                    showProgress("PDF를 분석하고 있습니다...");
+                    pollStatus(res.pdfId);
                 },
-                error: function (err) {
-                    alert("서버 오류 발생");
-                    console.error(err);
+                error: function (xhr) {
+                    const msg = xhr.responseJSON && xhr.responseJSON.message;
+                    alert(msg || "업로드 중 오류가 발생했습니다.");
                 }
             });
         } else {
             alert('PDF 파일만 업로드 가능합니다.');
         }
     }
+    // 처리 상태 조회 : 2초마다, 최대 10분
+    function pollStatus(pdfId, tries) {
+        tries = tries || 0;
+        if (tries > 300) {
+            showProgress("처리가 오래 걸리고 있습니다. 잠시 후 프로젝트 목록에서 다시 확인해주세요.");
+            return;
+        }
+        $.get("/ocr/status", { pdfId: pdfId })
+            .done(function (res) {
+                if (res.status === "DONE") {
+                    window.location.href = "/?formType=pdfResult&pdfId=" + encodeURIComponent(pdfId);
+                } else if (res.status === "FAILED") {
+                    showProgress("");
+                    alert("텍스트 추출에 실패했습니다. 파일을 확인해주세요.");
+                } else {
+                    const label = res.status === "PROCESSING" ? "텍스트를 추출하고 있습니다..." : "처리 대기 중입니다...";
+                    showProgress(label);
+                    setTimeout(function () { pollStatus(pdfId, tries + 1); }, 2000);
+                }
+            })
+            .fail(function () {
+                showProgress("");
+                alert("처리 상태를 확인하지 못했습니다.");
+            });
+    }
+
+    function showProgress(text) {
+        let el = document.getElementById("ocrProgress");
+        if (!el) {
+            el = document.createElement("p");
+            el.id = "ocrProgress";
+            el.style.marginTop = "12px";
+            fileInput.parentNode.appendChild(el);
+        }
+        el.textContent = text;
+    }
+
     function getQueryParam(param) {
         const params = new URLSearchParams(window.location.search);
         return params.get(param);

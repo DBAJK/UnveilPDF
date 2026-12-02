@@ -7,6 +7,7 @@ import com.pj.pdf.dao.UnveilPdfDAO;
 import com.pj.pdf.vo.UnveilPdfVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
@@ -55,12 +56,22 @@ public class UnveilPdfService {
         unveilPdfDAO.insertPdfFile(vo);
     }
 
-    public int getPdfId() throws Exception{
-        return unveilPdfDAO.getPdfId();
+    public UnveilPdfVO findPdfFile(int pdfId, int userSeq) {
+        return unveilPdfDAO.findPdfFile(pdfId, userSeq);
     }
 
-    public void insertOcrResult(UnveilPdfVO vo) throws Exception{
-        unveilPdfDAO.insertOcrResult(vo);
+    public void updatePdfStatus(int pdfId, String status) {
+        unveilPdfDAO.updatePdfStatus(pdfId, status, null);
+    }
+
+    /** 페이지별 추출 결과 저장 + 완료 처리를 한 트랜잭션으로 (중간 실패 시 일부 페이지만 남지 않게) */
+    @Transactional
+    public void saveExtractResult(int pdfId, String fileType, List<UnveilPdfVO> pages) {
+        for (UnveilPdfVO page : pages) {
+            page.setPdfId(pdfId);
+            unveilPdfDAO.insertOcrResult(page);
+        }
+        unveilPdfDAO.updatePdfStatus(pdfId, OcrStatus.DONE, fileType);
     }
 
     public List<UnveilPdfVO> getPdfResultData(int pdfId){

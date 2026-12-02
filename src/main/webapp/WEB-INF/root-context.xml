@@ -20,6 +20,12 @@
         <property name="username" value="${UNVEIL_DB_USER:root}"/>
         <property name="password" value="${UNVEIL_DB_PASSWORD}"/>
     </bean>
+    <!-- @Transactional (OCR 결과 저장) -->
+    <bean id="transactionManager" class="org.springframework.jdbc.datasource.DataSourceTransactionManager">
+        <property name="dataSource" ref="dataSource"/>
+    </bean>
+    <tx:annotation-driven transaction-manager="transactionManager"/>
+
     <bean id="multipartResolver" class="org.springframework.web.multipart.support.StandardServletMultipartResolver"/>
 
     <bean id="sqlSessionFactory" class="org.mybatis.spring.SqlSessionFactoryBean">

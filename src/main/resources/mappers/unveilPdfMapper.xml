@@ -65,20 +65,33 @@
     </select>
 
 
-    <insert id="insertPdfFile" parameterType="com.pj.pdf.vo.UnveilPdfVO">
+    <!-- 생성된 pdfId 를 VO 에 돌려받는다 (MAX(pdfId) 재조회는 동시 업로드 시 다른 파일 id 를 가져온다) -->
+    <insert id="insertPdfFile" parameterType="com.pj.pdf.vo.UnveilPdfVO" useGeneratedKeys="true" keyProperty="pdfId">
         INSERT INTO pdf_file (userSeq, projectId, fileName, filePath, fileType, status)
         VALUES (#{userSeq}, #{projectId}, #{fileName}, #{filePath}, #{fileType}, #{status})
     </insert>
 
-    <select id="getPdfId" resultType="Integer">
-        SELECT max(pdfId) as pdfId
-        FROM pdf_file
-    </select>
-
     <insert id="insertOcrResult" parameterType="com.pj.pdf.vo.UnveilPdfVO">
         INSERT INTO ocr_result (pdfId, pageNo, ocrText)
-        VALUES ((SELECT max(pdfId) FROM pdf_file), #{pageNo}, #{ocrText})
+        VALUES (#{pdfId}, #{pageNo}, #{ocrText})
     </insert>
+
+    <update id="updatePdfStatus">
+        UPDATE pdf_file
+        SET status = #{status}
+        <if test="fileType != null">
+            , fileType = #{fileType}
+        </if>
+        WHERE pdfId = #{pdfId}
+    </update>
+
+    <!-- 업로드한 본인만 조회 -->
+    <select id="findPdfFile" resultType="com.pj.pdf.vo.UnveilPdfVO">
+        SELECT pdfId, userSeq, projectId, fileName, filePath, fileType, status, uploadDt
+        FROM pdf_file
+        WHERE pdfId = #{pdfId}
+          AND userSeq = #{userSeq}
+    </select>
 
     <select id="getPdfResultData" parameterType="int" resultType="com.pj.pdf.vo.UnveilPdfVO">
         SELECT a.ocrId, a.pdfId, a.pageNo, a.ocrText
