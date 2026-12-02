@@ -5,14 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pj.pdf.vo.UnveilPdfVO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.ServletContextAware;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.annotation.PostConstruct;
-import javax.annotation.PreDestroy;
 import javax.servlet.ServletContext;
 import java.io.File;
 import java.io.IOException;
@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit;
  * 화면은 pdf_file.status(PENDING → PROCESSING → DONE / FAILED)를 조회해 진행 상황을 확인한다.
  */
 @Service
-public class OcrJobService implements ServletContextAware {
+public class OcrJobService implements ServletContextAware, InitializingBean, DisposableBean {
 
     private static final Logger logger = LoggerFactory.getLogger(OcrJobService.class);
     private static final String SCRIPT_PATH = "/resources/python/pdf_extract.py";
@@ -63,13 +63,14 @@ public class OcrJobService implements ServletContextAware {
         this.servletContext = servletContext;
     }
 
-    @PostConstruct
-    void start() {
+    @Override
+    public void afterPropertiesSet() {
         executor = Executors.newFixedThreadPool(WORKERS);
     }
 
-    @PreDestroy
-    void stop() {
+    /** 서버 종료 시 작업 스레드 정리 (Java 11 에는 javax.annotation 이 없어 Spring 수명주기 인터페이스 사용) */
+    @Override
+    public void destroy() {
         executor.shutdownNow();
     }
 
