@@ -10,12 +10,22 @@
 		http://www.springframework.org/schema/aop http://www.springframework.org/schema/aop/spring-aop.xsd
 		http://www.springframework.org/schema/tx http://www.springframework.org/schema/tx/spring-tx.xsd http://www.springframework.org/schema/context https://www.springframework.org/schema/context/spring-context.xsd">
 
+    <!-- 접속 정보 · 경로 : 환경변수 또는 classpath:app.properties (커밋 제외, app.properties.example 참고)
+         DB 비밀번호는 기본값을 두지 않는다. 설정이 없으면 기동 단계에서 바로 실패한다 -->
+    <context:property-placeholder location="classpath:app.properties" ignore-resource-not-found="true"/>
+
     <bean id="dataSource" class="org.apache.commons.dbcp2.BasicDataSource">
         <property name="driverClassName" value="org.mariadb.jdbc.Driver"/>
-        <property name="url" value="jdbc:mariadb://localhost:3306/unveilpdf"/>
-        <property name="username" value="root"/>
-        <property name="password" value="***REMOVED***"/>
+        <property name="url" value="jdbc:mariadb://${UNVEIL_DB_HOST:localhost}:${UNVEIL_DB_PORT:3306}/${UNVEIL_DB_NAME:unveilpdf}"/>
+        <property name="username" value="${UNVEIL_DB_USER:root}"/>
+        <property name="password" value="${UNVEIL_DB_PASSWORD}"/>
     </bean>
+    <!-- @Transactional (OCR 결과 저장) -->
+    <bean id="transactionManager" class="org.springframework.jdbc.datasource.DataSourceTransactionManager">
+        <property name="dataSource" ref="dataSource"/>
+    </bean>
+    <tx:annotation-driven transaction-manager="transactionManager"/>
+
     <bean id="multipartResolver" class="org.springframework.web.multipart.support.StandardServletMultipartResolver"/>
 
     <bean id="sqlSessionFactory" class="org.mybatis.spring.SqlSessionFactoryBean">
@@ -27,5 +37,8 @@
         <property name="basePackage" value="com.pj.pdf.dao"/>
     </bean>
 
-    <context:component-scan base-package="com.pj.pdf"/>
+    <!-- 루트 컨텍스트 : 서비스 · DAO. 컨트롤러는 servlet-context 에서만 등록한다 -->
+    <context:component-scan base-package="com.pj.pdf">
+        <context:exclude-filter type="annotation" expression="org.springframework.stereotype.Controller"/>
+    </context:component-scan>
 </beans>

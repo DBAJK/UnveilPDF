@@ -196,7 +196,6 @@
       }
       if (confirm("비밀번호/이름을 변경 하시겠습니까?")) {
         var params = $("#joinForm").serialize();
-        console.log(params);
         $.ajax({
           url: '/updateUsersInfo',
           data: params,

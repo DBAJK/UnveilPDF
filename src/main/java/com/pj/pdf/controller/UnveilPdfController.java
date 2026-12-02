@@ -1,12 +1,17 @@
 package com.pj.pdf.controller;
 
+import com.pj.pdf.service.OcrJobService;
+import com.pj.pdf.service.OcrStatus;
 import com.pj.pdf.service.UnveilPdfService;
 import com.pj.pdf.vo.UnveilPdfVO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.rendering.PDFRenderer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -19,18 +24,22 @@ import org.springframework.web.multipart.MultipartFile;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpSession;
-import java.io.BufferedReader;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 @Controller
 public class UnveilPdfController {
     @Autowired(required = false)
     UnveilPdfService unveilPdfService;
+    @Autowired
+    OcrJobService ocrJobService;
     private static final Logger logger = LoggerFactory.getLogger(UnveilPdfController.class);
 
     @GetMapping("/")
@@ -119,8 +128,7 @@ public class UnveilPdfController {
     public String loginCheck(HttpServletRequest request, UnveilPdfVO vo) {
         String userName = "";
         vo.setUserId(request.getParameter("userId"));
-        vo.setUserPwd(request.getParameter("userPwd"));
-        UnveilPdfVO userChk = unveilPdfService.userChk(vo);
+        UnveilPdfVO userChk = unveilPdfService.login(vo.getUserId(), request.getParameter("userPwd"));
 
         if(userChk != null){
             HttpSession session = request.getSession();
@@ -167,9 +175,14 @@ public class UnveilPdfController {
     @RequestMapping("/updateUsersInfo")
     @ResponseBody
     public void updateUsersInfo(HttpServletRequest request, UnveilPdfVO vo){
-        HttpSession session = request.getSession();
+        HttpSession session = request.getSession(false);
+        // 수정 대상은 요청 파라미터가 아니라 로그인한 본인(세션)으로 정한다
+        String userId = session == null ? null : (String) session.getAttribute("userId");
+        if (userId == null) {
+            return;
+        }
         try {
-            vo.setUserId(request.getParameter("userId"));
+            vo.setUserId(userId);
             vo.setUserPwd(request.getParameter("userPwd"));
             vo.setUserName(request.getParameter("userName"));
             unveilPdfService.updateUser(vo);
@@ -183,8 +196,13 @@ public class UnveilPdfController {
     // 프로젝트 저장
     @RequestMapping("/savePjForm")
     @ResponseBody
-    public void savePjForm(UnveilPdfVO vo){
+    public void savePjForm(HttpSession session, UnveilPdfVO vo){
+        Integer userSeq = (Integer) session.getAttribute("userSeq");
+        if (userSeq == null) {
+            return;
+        }
         try {
+            vo.setUserSeq(userSeq); // 기존에는 소유자가 1번 사용자로 고정되어 있었다
             unveilPdfService.savePjForm(vo);
         } catch (Exception e) {
             // TODO Auto-generated catch block
@@ -222,70 +240,90 @@ public class UnveilPdfController {
         return "/pdfResult";
     }
 
-    // ocr 요청
+    // PDF 업로드 : 파일을 저장하고 추출 작업을 등록한 뒤 바로 응답한다 (처리는 OcrJobService 가 백그라운드로)
     @PostMapping("/ocr/upload")
     @ResponseBody
-    public ResponseEntity<Map<String, Object>> handleUpload(HttpSession session,UnveilPdfVO vo, @RequestParam("file") MultipartFile file) {
+    public ResponseEntity<Map<String, Object>> handleUpload(HttpSession session, UnveilPdfVO vo,
+                                                            @RequestParam("file") MultipartFile file) {
         Map<String, Object> response = new HashMap<>();
-        int userSeq = (int) session.getAttribute("userSeq");
-
-        try {
-            File tempFile = File.createTempFile("upload_", ".pdf");
-            file.transferTo(tempFile);
-            // 1. DB에 PDF 파일 정보 저장
-            vo.setFileName(file.getOriginalFilename());
-            vo.setFilePath(tempFile.getAbsolutePath());
-            vo.setUserSeq(userSeq);
-            unveilPdfService.insertPdfFile(vo);
-            int pdfId = unveilPdfService.getPdfId();
-            ProcessBuilder pb = new ProcessBuilder(
-                    "C:/Program Files/Python313/python.exe",
-                    "D:/workspace/UnveilPDF/src/main/webapp/resources/python/ocr.py",
-                    tempFile.getAbsolutePath()
-            );
-
-            pb.redirectErrorStream(true);
-            Process process = pb.start();
-
-            BufferedReader stdoutReader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
-            StringBuilder resultBuilder = new StringBuilder();
-            String line;
-
-            while ((line = stdoutReader.readLine()) != null) {
-                logger.info("[OCR STDOUT] " + line);
-                resultBuilder.append(line).append("\n");
-            }
-
-            int exitCode = process.waitFor();
-            logger.info("OCR Python script 종료 코드: " + exitCode);
-
-            if (exitCode != 0) {
-                throw new RuntimeException("Python script returned non-zero exit code");
-            }
-            String ocrResult = resultBuilder.toString();
-
-            System.out.println(ocrResult);
-            response.put("status", "success");
-            response.put("ocrText", ocrResult);
-            response.put("pdfId",pdfId);
-            Pattern pagePattern = Pattern.compile("--- Page (\\d+) ---\\n(.*?)(?=(\\n--- Page \\d+ ---)|\\Z)", Pattern.DOTALL);
-            Matcher matcher = pagePattern.matcher(ocrResult);
-
-            while (matcher.find()) {
-                int pageNo = Integer.parseInt(matcher.group(1));
-                String ocrText = matcher.group(2).trim();
-
-                vo.setPageNo(pageNo);
-                vo.setOcrText(ocrText);
-                unveilPdfService.insertOcrResult(vo);
-            }
-        } catch (Exception e) {
-            logger.error("OCR 처리 중 예외 발생", e);
+        Integer userSeq = (Integer) session.getAttribute("userSeq");
+        if (userSeq == null) {
             response.put("status", "fail");
-            response.put("message", e.getMessage());
+            response.put("message", "로그인이 필요합니다.");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
+        }
+        String originalName = file.getOriginalFilename();
+        if (file.isEmpty() || originalName == null || !originalName.toLowerCase().endsWith(".pdf")) {
+            response.put("status", "fail");
+            response.put("message", "PDF 파일만 업로드할 수 있습니다.");
+            return ResponseEntity.badRequest().body(response);
         }
 
+        try {
+            File stored = ocrJobService.store(file);
+
+            vo.setUserSeq(userSeq);
+            vo.setFileName(originalName);
+            vo.setFilePath(stored.getAbsolutePath());
+            vo.setFileType(null);               // 추출 후 text · image · mixed 로 채워진다
+            vo.setStatus(OcrStatus.PENDING);
+            unveilPdfService.insertPdfFile(vo); // useGeneratedKeys 로 pdfId 가 채워진다
+
+            ocrJobService.submit(vo.getPdfId(), stored);
+
+            response.put("status", "accepted");
+            response.put("pdfId", vo.getPdfId());
+            return ResponseEntity.accepted().body(response);
+        } catch (Exception e) {
+            logger.error("PDF 업로드 처리 중 예외 발생", e);
+            response.put("status", "fail");
+            response.put("message", "업로드에 실패했습니다.");
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    // 처리 상태 조회 (화면이 완료될 때까지 주기적으로 호출)
+    @GetMapping("/ocr/status")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> ocrStatus(HttpSession session, @RequestParam("pdfId") int pdfId) {
+        UnveilPdfVO pdf = findOwnPdf(session, pdfId);
+        if (pdf == null) {
+            return ResponseEntity.notFound().build();
+        }
+        Map<String, Object> response = new HashMap<>();
+        response.put("pdfId", pdfId);
+        response.put("status", pdf.getStatus());
+        response.put("fileType", pdf.getFileType());
         return ResponseEntity.ok(response);
     }
 
+    // 결과 화면의 페이지 이미지 (업로드한 PDF 를 그대로 렌더링)
+    @GetMapping(value = "/ocr/page-image", produces = MediaType.IMAGE_PNG_VALUE)
+    @ResponseBody
+    public ResponseEntity<byte[]> pageImage(HttpSession session,
+                                            @RequestParam("pdfId") int pdfId,
+                                            @RequestParam("page") int page) {
+        UnveilPdfVO pdf = findOwnPdf(session, pdfId);
+        if (pdf == null) {
+            return ResponseEntity.notFound().build();
+        }
+        try (PDDocument document = PDDocument.load(new File(pdf.getFilePath()))) {
+            if (page < 1 || page > document.getNumberOfPages()) {
+                return ResponseEntity.notFound().build();
+            }
+            BufferedImage image = new PDFRenderer(document).renderImageWithDPI(page - 1, 110);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(image, "png", out);
+            return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(out.toByteArray());
+        } catch (IOException e) {
+            logger.error("페이지 이미지 생성 실패 : pdfId={}, page={}", pdfId, page, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    /** 로그인한 사용자가 올린 PDF 만 돌려준다. 아니면 null */
+    private UnveilPdfVO findOwnPdf(HttpSession session, int pdfId) {
+        Integer userSeq = (Integer) session.getAttribute("userSeq");
+        return userSeq == null ? null : unveilPdfService.findPdfFile(pdfId, userSeq);
+    }
 }

@@ -14,11 +14,19 @@
         VALUES(#{userId}, #{userPwd}, #{userAut}, #{userName}, sysdate())
     </insert>
 
-    <select id="userChk" parameterType="com.pj.pdf.vo.UnveilPdfVO" resultType="com.pj.pdf.vo.UnveilPdfVO">
+    <!-- 로그인 대상 조회. 비밀번호 비교는 SQL 이 아니라 서비스에서 BCrypt 로 한다 -->
+    <select id="findLoginUser" parameterType="String" resultType="com.pj.pdf.vo.UnveilPdfVO">
         SELECT u.userSeq, u.userId, u.userPwd, u.userName
         FROM user u
-        WHERE userId = #{userId} AND userPwd = #{userPwd}
+        WHERE userId = #{userId}
     </select>
+
+    <!-- 기존 평문 비밀번호 계정이 로그인할 때 BCrypt 해시로 바꿔 저장 -->
+    <update id="updatePassword">
+        UPDATE user
+        SET userPwd = #{userPwd}
+        WHERE userId = #{userId}
+    </update>
 
     <select id="findUserById" parameterType="String" resultType="com.pj.pdf.vo.UnveilPdfVO">
         SELECT  u.userId, u.userPwd, u.userName
@@ -47,7 +55,7 @@
     <insert id="savePjForm" parameterType="com.pj.pdf.vo.UnveilPdfVO">
         INSERT INTO project
             (userSeq, projectName, isPublic, userVisibility)
-        VALUES('1', #{projectName}, #{isPublic}, #{userVisibility})
+        VALUES(#{userSeq}, #{projectName}, #{isPublic}, #{userVisibility})
     </insert>
 
     <select id="getProjectList" parameterType="com.pj.pdf.vo.UnveilPdfVO" resultType="com.pj.pdf.vo.UnveilPdfVO">
@@ -65,20 +73,33 @@
     </select>
 
 
-    <insert id="insertPdfFile" parameterType="com.pj.pdf.vo.UnveilPdfVO">
+    <!-- 생성된 pdfId 를 VO 에 돌려받는다 (MAX(pdfId) 재조회는 동시 업로드 시 다른 파일 id 를 가져온다) -->
+    <insert id="insertPdfFile" parameterType="com.pj.pdf.vo.UnveilPdfVO" useGeneratedKeys="true" keyProperty="pdfId">
         INSERT INTO pdf_file (userSeq, projectId, fileName, filePath, fileType, status)
         VALUES (#{userSeq}, #{projectId}, #{fileName}, #{filePath}, #{fileType}, #{status})
     </insert>
 
-    <select id="getPdfId" resultType="Integer">
-        SELECT max(pdfId) as pdfId
-        FROM pdf_file
-    </select>
-
     <insert id="insertOcrResult" parameterType="com.pj.pdf.vo.UnveilPdfVO">
         INSERT INTO ocr_result (pdfId, pageNo, ocrText)
-        VALUES ((SELECT max(pdfId) FROM pdf_file), #{pageNo}, #{ocrText})
+        VALUES (#{pdfId}, #{pageNo}, #{ocrText})
     </insert>
+
+    <update id="updatePdfStatus">
+        UPDATE pdf_file
+        SET status = #{status}
+        <if test="fileType != null">
+            , fileType = #{fileType}
+        </if>
+        WHERE pdfId = #{pdfId}
+    </update>
+
+    <!-- 업로드한 본인만 조회 -->
+    <select id="findPdfFile" resultType="com.pj.pdf.vo.UnveilPdfVO">
+        SELECT pdfId, userSeq, projectId, fileName, filePath, fileType, status, uploadDt
+        FROM pdf_file
+        WHERE pdfId = #{pdfId}
+          AND userSeq = #{userSeq}
+    </select>
 
     <select id="getPdfResultData" parameterType="int" resultType="com.pj.pdf.vo.UnveilPdfVO">
         SELECT a.ocrId, a.pdfId, a.pageNo, a.ocrText
